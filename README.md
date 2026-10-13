@@ -19,7 +19,7 @@ conda activate mrm_benchmarks;
 pip install -r requirements_mrm.txt
 ````
 ````console
-conda create -n mrm_benchmarks python==3.12 -y;
-conda activate mrm_benchmarks;
+conda create -n piquasso_benchmarks python==3.12 -y;
+conda activate piquasso_benchmarks;
 pip install -r requirements_piquasso.txt
 ````

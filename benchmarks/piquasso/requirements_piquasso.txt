@@ -3,5 +3,6 @@ numpy
 pandas
 scipy==1.17.1
 jax
-piquasso==7.2.2
+piquasso==8.0.1
+numba<0.68  # numba 0.68 aborts when reloading Piquasso's cached functions
 jupyter

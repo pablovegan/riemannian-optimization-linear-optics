@@ -20,6 +20,8 @@ from piquasso.decompositions.clements import (
 
 jax.config.update("jax_enable_x64", True)
 
+SIMULATORS = {"Fock": pq.PureFockSimulator, "Passive": pq.PassiveSimulator}
+
 warnings.filterwarnings(
     "ignore",
     category=ComplexWarning,
@@ -38,6 +40,11 @@ def haar_random_clements_params(modes: int, rng=None) -> np.ndarray:
 class PiquassoOptimizer:
     """
     Piquasso Optimizer utilizing native PostSelection and single-step JAX Unitaries.
+
+    `simulator` selects the Piquasso simulator the circuit runs on. "Fock" is the
+    PureFockSimulator, which builds the interferometer on the whole Fock space. "Passive"
+    is the PassiveSimulator, which only evolves the input Fock state (SLOS pruned by the
+    post-selection).
     """
     def _parse_qoptcraft(
         self,
@@ -78,14 +85,18 @@ class PiquassoOptimizer:
         target_state: PureState,
         herald: PureState,
         *,
+        simulator: str = "Passive",
         alpha: float = 1e-3,
         beta: float = 4,
     ) -> None:
+        if simulator not in SIMULATORS:
+            raise ValueError(f"simulator must be 'Fock' or 'Passive', got {simulator!r}.")
+        self.simulator = simulator
         self._parse_qoptcraft(in_state, target_state, herald)
 
         # Setup the JAX Piquasso Simulator
         self.connector = pq.JaxConnector()
-        self.sim_jax = pq.PureFockSimulator(
+        self.sim_jax = SIMULATORS[simulator](
             self.modes,
             pq.Config(cutoff=self.cutoff),
             connector=self.connector,
@@ -100,14 +111,17 @@ class PiquassoOptimizer:
             post_state = self.sim_jax.execute_instructions(
                 self.init_instr + [pq.Interferometer(U), self.post_select_instr]
             ).state.state_vector
+            target = self.sys_target_sv_jax[: post_state.shape[0]]
 
             prob = jnp.sum(jnp.abs(post_state) ** 2)
-            fid = jnp.abs(jnp.vdot(self.sys_target_sv_jax, post_state)) ** 2 / (prob + 1e-16)
+            fid = jnp.abs(jnp.vdot(target, post_state)) ** 2 / (prob + 1e-16)
 
             return -(prob ** alpha) * (fid ** beta)
 
         self.loss_fn = _loss
         self.loss_and_grad = jax.jit(jax.value_and_grad(_loss))
+
+        self.loss_and_grad(jnp.array(haar_random_clements_params(self.modes)))
 
     def minimize(self, max_iter: int = 5000) -> OptimizerResult:
         """Scipy L-BFGS-B using JAX gradients."""
