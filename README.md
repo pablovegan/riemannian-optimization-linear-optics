@@ -1,4 +1,9 @@
-# Installation
+# User guide
+
+This repository contains the benchmarks for the preprint [Riemannian optimization for linear optical problems](https://arxiv.org/abs/2609.07890). The optimization code for linear optical interferometers is implemented in the library [QOptCraft](https://github.tel.uva.es/juagar/qoptcraft).
+ 
+
+## Installation
 First, clone the repository:
 ````console
 git clone https://github.com/pablovegan/riemannian-optimization-linear-optics.git
