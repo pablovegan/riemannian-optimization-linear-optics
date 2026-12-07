@@ -17,14 +17,30 @@ Once the environment is activated, install the requirements:
 ````console
 pip install -r requirements.txt
 ````
-To run the benchmarks, there is a separate requirements file in order to create separate conda environments:
+Each benchmark folder has its own requirements file, to run it in a separate conda environment (all of them install QOptCraft from PyPI):
+````console
+conda create -n qoptcraft_benchmarks python==3.12 -y;
+conda activate qoptcraft_benchmarks;
+pip install -r benchmarks/qoptcraft/requirements_qoptcraft.txt
+````
 ````console
 conda create -n mrm_benchmarks python==3.12 -y;
 conda activate mrm_benchmarks;
-pip install -r requirements_mrm.txt
+pip install -r benchmarks/mrmustard/requirements_mrm.txt
 ````
 ````console
 conda create -n piquasso_benchmarks python==3.12 -y;
 conda activate piquasso_benchmarks;
-pip install -r requirements_piquasso.txt
+pip install -r benchmarks/piquasso/requirements_piquasso.txt
 ````
+
+## Saved results
+The benchmark notebooks save their runs to a `results/` folder next to each notebook, together with the convergence plots. To reuse them without rerunning the optimizations:
+````python
+from results_table import load_results, benchmarks_table
+from convergence_plots import plot_convergence
+
+all_results = load_results("results/optimizers_bell.pkl")
+plot_convergence(all_results, title="Bell")
+````
+The saved files only need NumPy to load, so results from the different environments can be combined in one plot.
