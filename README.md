@@ -33,6 +33,12 @@ conda create -n piquasso_benchmarks python==3.12 -y;
 conda activate piquasso_benchmarks;
 pip install -r benchmarks/piquasso/requirements_piquasso.txt
 ````
+The `jax` benchmark reruns QOptCraft's SLOS_gen in JAX, to compare its analytic gradients and Riemannian optimizer against automatic differentiation on the same simulation algorithm:
+````console
+conda create -n jax_benchmarks python==3.12 -y;
+conda activate jax_benchmarks;
+pip install -r benchmarks/jax/requirements_jax.txt
+````
 
 ## Saved results
 The benchmark notebooks save their runs to a `results/` folder next to each notebook, together with the convergence plots. To reuse them without rerunning the optimizations:
