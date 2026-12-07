@@ -1,5 +1,6 @@
 qoptcraft
 numpy
 pandas
+matplotlib
 jupyter
 perceval-quandela
