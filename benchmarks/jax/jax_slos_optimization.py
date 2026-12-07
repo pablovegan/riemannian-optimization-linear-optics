@@ -4,9 +4,9 @@ QOptCraft's heralded state preparation (`HeraldedStatePrep` scored by `StanisicC
 the input with SLOS_gen and differentiates the result with a hand-derived adjoint pass.
 `JaxStanisicCost` computes the same loss in JAX on the very same SLOS_gen schedule, read from
 QOptCraft's own precomputation (the masked lattice of the herald states, the shared-prefix trie
-of the inputs and the order of the photon-addition steps), so its forward pass performs the
-same multiply-adds as QOptCraft's numba kernel. Its gradient comes from reverse-mode automatic
-differentiation instead.
+of the inputs and the order of the photon-addition steps), so its forward pass runs the same
+steps over the same lattice as QOptCraft's numba kernel. Its gradient comes from reverse-mode
+automatic differentiation instead.
 
 With the simulator fixed, the two ingredients of the Riemannian optimizer can be told apart:
 
@@ -39,7 +39,8 @@ def slos_gen_jax(input_states, output_states):
     """JAX counterpart of `qoptcraft.evolution.fock_evolution_slos_gen` for fixed states.
 
     Runs the photon-addition steps QOptCraft precomputes for these states, each one the
-    vectorized form of its numba `_slos_step`:
+    vectorized form of its numba `_slos_step` (which skips the missing parents that this
+    form multiplies by a zero weight):
 
         amp_out[t] = sum_i sqrt(t_i / (src_occ + 1)) * U[i, mode] * amp_in[t - e_i]
 
