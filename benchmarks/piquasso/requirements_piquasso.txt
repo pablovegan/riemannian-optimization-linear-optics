@@ -1,8 +1,9 @@
 qoptcraft
 numpy
 pandas
+matplotlib
 scipy==1.17.1
 jax
-piquasso==8.0.1
+piquasso==8.1.0
 numba<0.68  # numba 0.68 aborts when reloading Piquasso's cached functions
 jupyter
