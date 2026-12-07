@@ -1,7 +1,47 @@
-"""Shared convergence table for the benchmark notebooks."""
+"""Shared convergence table for the benchmark notebooks, and saving of their results."""
+
+import pickle
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+
+
+def save_results(all_results: dict, path: str | Path) -> None:
+    """Save a dict mapping an optimizer name to its list of runs, for `load_results`.
+
+    Each run is stored as a plain dict of its attributes, so loading needs neither
+    qoptcraft nor the library that produced the runs (the benchmarks run in separate
+    environments).
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    plain = {
+        name: [{key: _compact(value) for key, value in vars(run).items()} for run in runs]
+        for name, runs in all_results.items()
+    }
+    with open(path, "wb") as file:
+        pickle.dump(plain, file)
+
+
+def _compact(value):
+    """Turn a list of real numbers (e.g. `cost_array`) into an array, which pickles far smaller."""
+    if isinstance(value, list) and all(np.isscalar(v) and np.isrealobj(v) for v in value):
+        return np.array(value, dtype=float)
+    return value  # anything else, e.g. the unitary blocks of a product manifold, is kept as is
+
+
+def load_results(path: str | Path) -> dict:
+    """Load the results saved by `save_results`.
+
+    Each run comes back with the same attributes it was saved with (`point`, `time`,
+    `iterations`, `time_array`, ...), so `benchmarks_table` and `plot_convergence`
+    accept the loaded dict directly.
+    """
+    with open(path, "rb") as file:
+        plain = pickle.load(file)
+    return {name: [SimpleNamespace(**run) for run in runs] for name, runs in plain.items()}
 
 def _annotate(results, problem, infid_thresh: float) -> None:
     """Attach ``fidelity`` and ``prob`` to each result in `results`.
