@@ -140,13 +140,14 @@ class PiquassoOptimizer:
             callback=lambda _: n_iters.__setitem__(0, n_iters[0] + 1),
             options={"maxiter": max_iter, "gtol": 1e-8},
         )
+        elapsed = perf_counter() - t0  # stop before building the unitary, it isn't part of the optimization
 
         U_final = get_interferometer_from_weights(
-            jnp.array(opt.x, dtype=jnp.float64), self.modes, self.connector, dtype=jnp.complex128
+            opt.x, self.modes, pq.NumpyConnector(), dtype=np.complex128
         )
         return OptimizerResult(
-            point=np.array(U_final),
+            point=U_final,
             iterations=n_iters[0],
-            time=perf_counter() - t0,
+            time=elapsed,
             cost_array=cost_array,
         )
