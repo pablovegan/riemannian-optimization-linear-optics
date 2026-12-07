@@ -1,0 +1,6 @@
+qoptcraft==2.8.2
+numpy
+scipy
+pandas
+matplotlib
+jupyter
