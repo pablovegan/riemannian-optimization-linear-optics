@@ -1,6 +1,7 @@
 qoptcraft
 numpy
 pandas
-jax
-mrmustard==1.0.0a1
+matplotlib
+# MrMustard's develop branch: the 1.0.0a1 release on PyPI predates the API used here
+mrmustard[jax-backend] @ git+https://github.com/XanaduAI/MrMustard.git@86747c71c479c5514fa2cec4f9774ded6504c6d5
 jupyter
