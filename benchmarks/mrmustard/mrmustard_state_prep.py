@@ -34,6 +34,22 @@ def _fock_state(fock: tuple[int, ...], cutoffs: list[int], modes: range | list[i
     return state
 
 
+class _TimedOptimizer(Optimizer):
+    """MrMustard's Optimizer, timestamping each step.
+
+    `should_stop` runs once before every step and once after the last one, so its calls
+    line up with the iterates kept by `parameter_history` (initial point first).
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.step_times = []
+
+    def should_stop(self, max_steps: int) -> bool:
+        self.step_times.append(perf_counter())
+        return super().should_stop(max_steps)
+
+
 class MrMustardOptimizer:
     """MrMustard Riemannian optimizer for heralded state prep."""
 
@@ -116,15 +132,18 @@ class MrMustardOptimizer:
 
         """Riemannian GD from a random Haar-uniform starting unitary."""
         var = Variable(value=mm.random_unitary(self.modes), name="unitary", update_fn="update_unitary")
-        opt = Optimizer(unitary_lr=unitary_lr)
+        opt = _TimedOptimizer(unitary_lr=unitary_lr)
 
         t0 = perf_counter()
-        [var] = opt.minimize(self.cost, by_optimizing=[var], max_steps=max_iter)
+        [var] = opt.minimize(self.cost, by_optimizing=[var], max_steps=max_iter, parameter_history=True)
         cost_array = [float(c) for c in opt.opt_history[1:]]
 
-        return OptimizerResult(
+        result = OptimizerResult(
             point=np.array(mm.asnumpy(var.value)),
             iterations=len(cost_array),
             time=perf_counter() - t0,
             cost_array=cost_array,
+            point_array=list(opt.parameter_history["unitary"]),  # every iterate, initial first
         )
+        result.time_array = np.array(opt.step_times) - t0
+        return result
