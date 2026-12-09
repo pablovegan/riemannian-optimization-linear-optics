@@ -127,27 +127,37 @@ class PiquassoOptimizer:
         """Scipy L-BFGS-B using JAX gradients."""
         params0 = haar_random_clements_params(self.modes)
         cost_array = []
-        n_iters = [0]
+        point_array, time_array = [params0], [0.0]  # every iterate, and when it was reached
 
         def objective(p):
             loss, grad = self.loss_and_grad(jnp.array(p, dtype=jnp.float64))
             cost_array.append(float(loss))
             return float(loss), np.array(grad, dtype=np.float64)
 
+        def callback(p):
+            time_array.append(perf_counter() - t0)
+            point_array.append(p.copy())
+
         t0 = perf_counter()
         opt = minimize(
             objective, params0, method="BFGS", jac=True,
-            callback=lambda _: n_iters.__setitem__(0, n_iters[0] + 1),
+            callback=callback,
             options={"maxiter": max_iter, "gtol": 1e-8},
         )
         elapsed = perf_counter() - t0  # stop before building the unitary, it isn't part of the optimization
 
-        U_final = get_interferometer_from_weights(
-            opt.x, self.modes, pq.NumpyConnector(), dtype=np.complex128
-        )
-        return OptimizerResult(
-            point=U_final,
-            iterations=n_iters[0],
+        result = OptimizerResult(
+            point=self.to_unitary(opt.x),
+            iterations=len(point_array) - 1,
             time=elapsed,
             cost_array=cost_array,
+            point_array=point_array,
+        )
+        result.time_array = np.array(time_array)
+        return result
+
+    def to_unitary(self, params: np.ndarray) -> np.ndarray:
+        """Interferometer unitary of Piquasso's Clements parameters."""
+        return get_interferometer_from_weights(
+            np.asarray(params), self.modes, pq.NumpyConnector(), dtype=np.complex128
         )
