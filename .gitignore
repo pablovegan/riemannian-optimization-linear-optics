@@ -145,3 +145,4 @@ examples/pruebas
 # Unanchored so it matches wherever config.SAVE_DATA_PATH resolves: the repo root,
 # tests/, and examples/optimization/ (notebooks create one relative to their own cwd).
 saved_basis/
+results/
