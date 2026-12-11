@@ -50,3 +50,13 @@ all_results = load_results("results/optimizers_bell.pkl")
 plot_convergence(all_results, title="Bell")
 ````
 The saved files only need NumPy to load, so results from the different environments can be combined in one plot.
+
+## Paper figures
+The `*_state_prep.ipynb` notebooks also save, in `benchmarks/plots/data/`, the percentiles across runs of the infidelity and the success probability against iteration number and wall-clock time (`convergence_plots.save_plot_data`). These files are a few tens of kB, against hundreds of MB for the runs in `results/`. The paper figures are drawn from them, in any of the environments:
+````console
+python benchmarks/plots/paper_plots.py
+````
+It writes `benchmarks/plots/convergence.pdf`, a 2 x 3 grid whose columns are the Bell, NOON and GHZ preparations, and whose rows show the median infidelity and its interquartile band across all runs against iteration number (top) and wall-clock time (bottom). To rebuild the data from the runs saved in `results/` without rerunning any optimization (e.g. after changing the percentiles or grids in `convergence_plots.py`):
+````console
+python benchmarks/plots/export_plot_data.py
+````

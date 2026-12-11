@@ -146,3 +146,4 @@ examples/pruebas
 # tests/, and examples/optimization/ (notebooks create one relative to their own cwd).
 saved_basis/
 results/
+data/

@@ -7,8 +7,12 @@ problem, so every library is measured with the same infidelity (and, for heralde
 problems, the same success probability); `plot_convergence_grid` draws, for each
 optimizer, the median across runs and its interquartile band against both iteration
 number and wall-clock time.
+
+`save_plot_data` condenses those runs into percentile curves on fixed grids, small enough
+to keep next to the paper figures (`benchmarks/plots/`), which `load_plot_data` reads back.
 """
 
+from pathlib import Path
 from time import perf_counter
 
 import matplotlib.pyplot as plt
@@ -17,6 +21,12 @@ from matplotlib.ticker import PercentFormatter
 
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INFID_FLOOR = 1e-16  # rounding can push 1 - fidelity to zero or below, which a log axis cannot show
+
+# Grids of save_plot_data: t = 0, then log-spaced times from TIME_START (s) to the slowest run's end;
+# iteration 0, then log-spaced iterations up to the longest run.
+PERCENTILES = (10, 25, 50, 75, 90)
+GRID_POINTS = 500
+TIME_START = 1e-5
 
 # metric name: (run attribute holding its value at every iterate, axis label, axis scale)
 METRICS = {
@@ -103,13 +113,21 @@ def runs_reaching_prob(all_results, problem, prob_min, prob_max=1.0, infid_thres
     return {name: [run for run in runs if reaches(run)] for name, runs in all_results.items()}
 
 
+def _latest_values(xs, ys, grid):
+    """Each run's latest value at every grid point, one row per run.
+
+    A run that has stopped keeps its final value, so every run counts at every point.
+    """
+    return np.array([y[np.searchsorted(x, grid, side="right") - 1] for x, y in zip(xs, ys)])
+
+
 def _quartiles(xs, ys, grid, floor=None):
     """Quartiles across runs of each run's latest value at every grid point.
 
     A run that has stopped keeps its final value, so every run counts at every point.
     Values are clipped from below at `floor`, if given.
     """
-    curves = np.array([y[np.searchsorted(x, grid, side="right") - 1] for x, y in zip(xs, ys)])
+    curves = _latest_values(xs, ys, grid)
     if floor is not None:
         curves = np.clip(curves, floor, None)
     return np.percentile(curves, [25, 50, 75], axis=0)
@@ -213,3 +231,84 @@ def plot_convergence(all_results, infid_thresh=1e-7, title=None):
         The matplotlib figure.
     """
     return plot_convergence_grid([(all_results, "infidelity")], title=title, infid_thresh=infid_thresh)
+
+
+def plot_data(all_results, percentiles=PERCENTILES, n_points=GRID_POINTS):
+    """Percentiles across runs of every metric in `METRICS`, against wall-clock time and
+    against iteration number.
+
+    Every optimizer is sampled on the same two grids: t = 0 followed by `n_points` times
+    log-spaced from `TIME_START` to the end of the slowest run, and iteration 0 followed by
+    up to `n_points` log-spaced iteration numbers up to the longest run. As in
+    `plot_convergence_grid`, every run counts at every grid point, a stopped run with its
+    final value. Past the last iterate of an optimizer's slowest (or longest) run its
+    curves are NaN, so plotted lines end there.
+
+    Args:
+        all_results: dict mapping an optimizer name to its list of runs, each with
+            `time_array`, `infid_array` and `prob_array` (see `add_infidelities`).
+        percentiles: the percentiles across runs to store.
+        n_points: number of log-spaced points of each grid.
+
+    Returns:
+        A dict of arrays for `np.savez`: `optimizers` (names), `n_runs`, `percentiles`,
+        the grids `time` and `iteration`, and for every metric and grid an array of shape
+        (optimizers, percentiles, grid points) under `<metric>_vs_<grid>`, e.g.
+        `infidelity_vs_time`. A metric the runs lack (the success probability of problems
+        without heralds) is NaN.
+    """
+    names = list(all_results)
+    runs = [run for name in names for run in all_results[name]]
+    if any(getattr(run, "time_array", None) is None for run in runs):
+        raise ValueError("Every run needs a time_array: trace the runs (see traced_minimize).")
+
+    time_grid = np.concatenate([[0.0], np.geomspace(TIME_START, max(r.time_array[-1] for r in runs), n_points)])
+    last_iteration = max(len(r.time_array) for r in runs) - 1
+    iteration_grid = np.unique(np.rint(np.geomspace(1, max(last_iteration, 1), n_points)).astype(int))
+    iteration_grid = np.concatenate([[0], iteration_grid])
+
+    data = {
+        "optimizers": np.array(names),
+        "n_runs": np.array([len(all_results[name]) for name in names]),
+        "percentiles": np.array(percentiles, dtype=float),
+        "time": time_grid,
+        "iteration": iteration_grid,
+    }
+    for metric, (attr, _, _) in METRICS.items():
+        for axis, grid in (("time", time_grid), ("iteration", iteration_grid)):
+            curves = np.full((len(names), len(percentiles), len(grid)), np.nan)
+            for k, name in enumerate(names):
+                ys = [getattr(run, attr, None) for run in all_results[name]]
+                if any(y is None for y in ys):
+                    continue
+                xs = [r.time_array for r in all_results[name]] if axis == "time" else [np.arange(len(y)) for y in ys]
+                curves[k] = np.percentile(_latest_values(xs, ys, grid), percentiles, axis=0)
+                curves[k][:, grid > max(x[-1] for x in xs)] = np.nan
+            data[f"{metric}_vs_{axis}"] = curves
+    return data
+
+
+def save_plot_data(all_results, path, **kwargs):
+    """Save the percentile curves of `plot_data` (which takes the keyword arguments) to an
+    `.npz` file, for `load_plot_data`. Only NumPy is needed to read it back."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **plot_data(all_results, **kwargs))
+
+
+def load_plot_data(path):
+    """Load the curves saved by `save_plot_data`.
+
+    Returns:
+        A dict mapping each optimizer name to a dict with its number of runs (`n_runs`),
+        the `percentiles`, the grids `time` and `iteration`, and one array of shape
+        (percentiles, grid points) per metric and grid, e.g. `infidelity_vs_time`.
+    """
+    with np.load(path) as file:
+        data = dict(file)
+    shared = {key: data[key] for key in ("percentiles", "time", "iteration")}
+    curve_keys = [key for key in data if "_vs_" in key]
+    return {
+        str(name): shared | {"n_runs": int(data["n_runs"][k])} | {key: data[key][k] for key in curve_keys}
+        for k, name in enumerate(data["optimizers"])
+    }
