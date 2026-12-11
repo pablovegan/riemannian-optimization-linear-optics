@@ -8,8 +8,9 @@ problems, the same success probability); `plot_convergence_grid` draws, for each
 optimizer, the median across runs and its interquartile band against both iteration
 number and wall-clock time.
 
-`save_plot_data` condenses those runs into percentile curves on fixed grids, small enough
-to keep next to the paper figures (`benchmarks/plots/`), which `load_plot_data` reads back.
+`save_plot_data` condenses those runs into percentile curves on fixed grids, plus the fraction
+of runs that meet the benchmark table's convergence criterion, small enough to keep next to
+the paper figures (`benchmarks/plots/`), which `load_plot_data` reads back.
 """
 
 from pathlib import Path
@@ -233,9 +234,9 @@ def plot_convergence(all_results, infid_thresh=1e-7, title=None):
     return plot_convergence_grid([(all_results, "infidelity")], title=title, infid_thresh=infid_thresh)
 
 
-def plot_data(all_results, percentiles=PERCENTILES, n_points=GRID_POINTS):
-    """Percentiles across runs of every metric in `METRICS`, against wall-clock time and
-    against iteration number.
+def plot_data(all_results, prob_thresh, infid_thresh=1e-7, percentiles=PERCENTILES, n_points=GRID_POINTS):
+    """Percentiles across runs of every metric in `METRICS`, and the fraction of runs that
+    have converged, against wall-clock time and against iteration number.
 
     Every optimizer is sampled on the same two grids: t = 0 followed by `n_points` times
     log-spaced from `TIME_START` to the end of the slowest run, and iteration 0 followed by
@@ -244,18 +245,26 @@ def plot_data(all_results, percentiles=PERCENTILES, n_points=GRID_POINTS):
     final value. Past the last iterate of an optimizer's slowest (or longest) run its
     curves are NaN, so plotted lines end there.
 
+    A run counts as converged at a grid point when its latest iterate meets the criterion of
+    `results_table.benchmarks_table`: success probability above `prob_thresh` and infidelity
+    below `infid_thresh`. The fraction therefore ends at the table's "Converged (%)". Runs
+    without a success probability (problems without heralds) need only the infidelity.
+
     Args:
         all_results: dict mapping an optimizer name to its list of runs, each with
             `time_array`, `infid_array` and `prob_array` (see `add_infidelities`).
+        prob_thresh: minimum success probability of a converged run, as in the benchmark table.
+        infid_thresh: maximum infidelity of a converged run.
         percentiles: the percentiles across runs to store.
         n_points: number of log-spaced points of each grid.
 
     Returns:
         A dict of arrays for `np.savez`: `optimizers` (names), `n_runs`, `percentiles`,
-        the grids `time` and `iteration`, and for every metric and grid an array of shape
-        (optimizers, percentiles, grid points) under `<metric>_vs_<grid>`, e.g.
-        `infidelity_vs_time`. A metric the runs lack (the success probability of problems
-        without heralds) is NaN.
+        `prob_thresh`, `infid_thresh`, the grids `time` and `iteration`, for every metric and
+        grid an array of shape (optimizers, percentiles, grid points) under
+        `<metric>_vs_<grid>`, e.g. `infidelity_vs_time`, and for every grid the fraction of
+        converged runs, of shape (optimizers, grid points), under `converged_vs_<grid>`. A
+        metric the runs lack (the success probability of problems without heralds) is NaN.
     """
     names = list(all_results)
     runs = [run for name in names for run in all_results[name]]
@@ -271,29 +280,42 @@ def plot_data(all_results, percentiles=PERCENTILES, n_points=GRID_POINTS):
         "optimizers": np.array(names),
         "n_runs": np.array([len(all_results[name]) for name in names]),
         "percentiles": np.array(percentiles, dtype=float),
+        "prob_thresh": np.array(prob_thresh, dtype=float),
+        "infid_thresh": np.array(infid_thresh, dtype=float),
         "time": time_grid,
         "iteration": iteration_grid,
     }
-    for metric, (attr, _, _) in METRICS.items():
-        for axis, grid in (("time", time_grid), ("iteration", iteration_grid)):
-            curves = np.full((len(names), len(percentiles), len(grid)), np.nan)
-            for k, name in enumerate(names):
+    for axis, grid in (("time", time_grid), ("iteration", iteration_grid)):
+        curves = {metric: np.full((len(names), len(percentiles), len(grid)), np.nan) for metric in METRICS}
+        converged = np.full((len(names), len(grid)), np.nan)
+        for k, name in enumerate(names):
+            xs = [r.time_array if axis == "time" else np.arange(len(r.time_array)) for r in all_results[name]]
+            past_end = grid > max(x[-1] for x in xs)
+            latest = {}  # each run's latest value at every grid point, by metric
+            for metric, (attr, _, _) in METRICS.items():
                 ys = [getattr(run, attr, None) for run in all_results[name]]
                 if any(y is None for y in ys):
                     continue
-                xs = [r.time_array for r in all_results[name]] if axis == "time" else [np.arange(len(y)) for y in ys]
-                curves[k] = np.percentile(_latest_values(xs, ys, grid), percentiles, axis=0)
-                curves[k][:, grid > max(x[-1] for x in xs)] = np.nan
-            data[f"{metric}_vs_{axis}"] = curves
+                latest[metric] = _latest_values(xs, ys, grid)
+                curves[metric][k] = np.percentile(latest[metric], percentiles, axis=0)
+                curves[metric][k][:, past_end] = np.nan
+            if "infidelity" in latest:
+                met = latest["infidelity"] < infid_thresh
+                if "prob" in latest:
+                    met &= latest["prob"] > prob_thresh
+                converged[k] = met.mean(axis=0)
+                converged[k][past_end] = np.nan
+        data |= {f"{metric}_vs_{axis}": curves[metric] for metric in METRICS}
+        data[f"converged_vs_{axis}"] = converged
     return data
 
 
-def save_plot_data(all_results, path, **kwargs):
-    """Save the percentile curves of `plot_data` (which takes the keyword arguments) to an
-    `.npz` file, for `load_plot_data`. Only NumPy is needed to read it back."""
+def save_plot_data(all_results, path, prob_thresh, **kwargs):
+    """Save the curves of `plot_data` (which takes `prob_thresh` and the keyword arguments)
+    to an `.npz` file, for `load_plot_data`. Only NumPy is needed to read it back."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **plot_data(all_results, **kwargs))
+    np.savez_compressed(path, **plot_data(all_results, prob_thresh, **kwargs))
 
 
 def load_plot_data(path):
@@ -301,12 +323,16 @@ def load_plot_data(path):
 
     Returns:
         A dict mapping each optimizer name to a dict with its number of runs (`n_runs`),
-        the `percentiles`, the grids `time` and `iteration`, and one array of shape
-        (percentiles, grid points) per metric and grid, e.g. `infidelity_vs_time`.
+        the `percentiles`, the grids `time` and `iteration`, one array of shape
+        (percentiles, grid points) per metric and grid, e.g. `infidelity_vs_time`, and the
+        fraction of converged runs per grid, e.g. `converged_vs_time`, with the thresholds
+        `prob_thresh` and `infid_thresh` that define it. Files saved before the fraction was
+        added have neither.
     """
     with np.load(path) as file:
         data = dict(file)
-    shared = {key: data[key] for key in ("percentiles", "time", "iteration")}
+    shared_keys = ("percentiles", "time", "iteration", "prob_thresh", "infid_thresh")
+    shared = {key: data[key] for key in shared_keys if key in data}
     curve_keys = [key for key in data if "_vs_" in key]
     return {
         str(name): shared | {"n_runs": int(data["n_runs"][k])} | {key: data[key][k] for key in curve_keys}

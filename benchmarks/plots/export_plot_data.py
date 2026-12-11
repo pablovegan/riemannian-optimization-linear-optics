@@ -4,8 +4,10 @@ Each benchmark notebook saves its runs to the results/ folder next to it
 (`results_table.save_results`) and their percentile curves to data/ here
 (`convergence_plots.save_plot_data`). This script recomputes the curves from the saved runs,
 e.g. after changing the grids or percentiles in convergence_plots.py, without rerunning any
-optimization. The saved runs only need NumPy (and pandas, which results_table imports), so
-any of the benchmark environments runs it, for every library:
+optimization. The fraction of converged runs uses the success-probability threshold of each
+notebook's benchmark table, copied in `PROB_THRESH`. The saved runs only need NumPy (and
+pandas, which results_table imports), so any of the benchmark environments runs it, for every
+library:
 
     python benchmarks/plots/export_plot_data.py              # every library
     python benchmarks/plots/export_plot_data.py jax piquasso # only these
@@ -29,6 +31,14 @@ SOURCES = {
     "mrmustard": "mrmustard/results/mrmustard_{problem}.pkl",
 }
 PROBLEMS = ("bell", "noon", "ghz")
+# Success-probability threshold of the benchmark table (PROB_THRESH) in each library's notebook,
+# by problem: a run converges when it beats it with an infidelity below 1e-7.
+PROB_THRESH = {
+    "qoptcraft": {"bell": 0.073, "noon": 0.055, "ghz": 0.0092},
+    "jax": {"bell": 0.073, "noon": 0.055, "ghz": 0.0092},
+    "piquasso": {"bell": 0.073, "noon": 0.055, "ghz": 0.0091},
+    "mrmustard": {"bell": 0.073, "noon": 0.056, "ghz": 0.0091},
+}
 
 
 def export(libraries=SOURCES):
@@ -39,7 +49,7 @@ def export(libraries=SOURCES):
             if not source.exists():
                 print(f"skipped {target.name}: {source.relative_to(BENCHMARKS)} not found")
                 continue
-            save_plot_data(load_results(source), target)
+            save_plot_data(load_results(source), target, prob_thresh=PROB_THRESH[library][problem])
             print(f"wrote {target.name}")
 
 

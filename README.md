@@ -52,11 +52,11 @@ plot_convergence(all_results, title="Bell")
 The saved files only need NumPy to load, so results from the different environments can be combined in one plot.
 
 ## Paper figures
-The `*_state_prep.ipynb` notebooks also save, in `benchmarks/plots/data/`, the percentiles across runs of the infidelity and the success probability against iteration number and wall-clock time (`convergence_plots.save_plot_data`). These files are a few tens of kB, against hundreds of MB for the runs in `results/`. The paper figures are drawn from them, in any of the environments:
+The `*_state_prep.ipynb` notebooks also save, in `benchmarks/plots/data/`, the percentiles across runs of the infidelity and the success probability, and the fraction of runs that meet the convergence criterion of the notebook's benchmark table (`PROB_THRESH`), against iteration number and wall-clock time (`convergence_plots.save_plot_data`). These files are a few tens of kB, against hundreds of MB for the runs in `results/`. The paper figures are drawn from them, in any of the environments:
 ````console
 python benchmarks/plots/paper_plots.py
 ````
-It writes `benchmarks/plots/convergence.pdf`, a 2 x 3 grid whose columns are the Bell, NOON and GHZ preparations, and whose rows show the median infidelity and its interquartile band across all runs against iteration number (top) and wall-clock time (bottom). To rebuild the data from the runs saved in `results/` without rerunning any optimization (e.g. after changing the percentiles or grids in `convergence_plots.py`):
+It writes `benchmarks/plots/convergence.pdf`, a 4 x 3 grid whose columns are the Bell, NOON and GHZ preparations. Its top two rows show the median infidelity and its interquartile band across all runs against iteration number and wall-clock time, and its bottom two rows the fraction of runs that have converged, which ends at the table's "Converged (%)". When runs end in different local optima, about half of them on either side of one (as on GHZ), the median jumps between optima with a few runs more or less, so the fraction is the measure to compare optimizers by. Its x axes are linear for Bell and NOON, and log for GHZ, whose slowest runs go on ~100 times longer than the other optimizers take to settle (`--xscale linear` or `--xscale log` puts every column on that scale). It fills a portrait A4 page (`--size paper` draws it at the paper's 7-inch figure width). To rebuild the data from the runs saved in `results/` without rerunning any optimization (e.g. after changing the percentiles or grids in `convergence_plots.py`):
 ````console
 python benchmarks/plots/export_plot_data.py
 ````
