@@ -1,6 +1,6 @@
 # User guide
 
-This repository contains the benchmarks for the preprint [Riemannian optimization for linear optical problems](https://arxiv.org/abs/2609.07890). The optimization code for linear optical interferometers is implemented in the library [QOptCraft](https://github.tel.uva.es/juagar/qoptcraft).
+This repository contains the benchmarks for the preprint [Riemannian optimization for linear optical problems](https://arxiv.org/abs/2609.07890). The optimization code for linear optical interferometers is implemented in the library [QOptCraft](https://gitlab.tel.uva.es/juagar/qoptcraft).
  
 
 ## Installation
@@ -17,7 +17,7 @@ Once the environment is activated, install the requirements:
 ````console
 pip install -r requirements.txt
 ````
-Each benchmark folder has its own requirements file, to run it in a separate conda environment (all of them install QOptCraft from PyPI):
+Each benchmark folder has its own requirements file, to run it in a separate conda environment (all of them install QOptCraft from its GitLab `develop` branch, pinned to a commit; that version still reports itself as 2.8.1, so check the commit with `pip freeze | grep qoptcraft` rather than the version number):
 ````console
 conda create -n qoptcraft_benchmarks python==3.12 -y;
 conda activate qoptcraft_benchmarks;

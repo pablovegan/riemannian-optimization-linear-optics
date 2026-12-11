@@ -25,7 +25,10 @@ import numpy as np
 from scipy.optimize import minimize
 
 from qoptcraft.algebra import algebra_cayley_params
-from qoptcraft.evolution.fock_evolution import _precompute_slos_gen  # private: hence the pinned qoptcraft
+from qoptcraft.evolution.fock_evolution import (  # private: hence the pinned qoptcraft
+    _build_masked_lattice,
+    _slos_gen_trie,
+)
 from qoptcraft.optical_elements import clements_from_params
 from qoptcraft.optical_elements.clements_decomp import beam_splitter_positions
 from qoptcraft.optimization import Cost, HeraldedStatePrep, OptimizerResult
@@ -55,18 +58,25 @@ def slos_gen_jax(input_states, output_states):
     inputs = tuple(map(tuple, input_states))
     outputs = tuple(map(tuple, output_states))
     modes, photons = len(inputs[0]), sum(inputs[0])
-    level_bases, parent_maps, steps, node_levels, _, input_final_nodes, output_order = _precompute_slos_gen(
-        modes, photons, inputs, outputs
-    )
+    # The lattice stores its levels back to back: level k is rows level_offsets[k]:level_offsets[k + 1]
+    # of `occupations` and `parents`, the latter indexing into level k - 1 (-1 where mode i is empty).
+    level_offsets, occupations, parents = _build_masked_lattice(modes, photons, outputs)
+    steps, node_levels, node_offsets, final_positions = _slos_gen_trie(modes, photons, inputs, outputs)
+    # QOptCraft lays the node vectors out back to back in one buffer, node n starting at node_offsets[n],
+    # and final_positions[c, o] is where output o of input c sits in it. Every node vector is nonempty,
+    # so the offsets increase strictly and locate each input's final node and the output order.
+    input_final_nodes = (np.searchsorted(node_offsets, final_positions[:, 0], side="right") - 1).tolist()
+    output_order = final_positions[0] - node_offsets[input_final_nodes[0]]
 
     schedule = []
     for parent_node, child_node, mode, src_occ in steps:
-        level = node_levels[parent_node]
-        weights = np.sqrt(level_bases[level + 1] / (src_occ + 1))
+        level = node_levels[child_node]
+        rows = slice(level_offsets[level], level_offsets[level + 1])
+        weights = np.sqrt(occupations[rows] / (src_occ + 1))
         # A state has no parent along mode i exactly when t_i = 0, where the weight vanishes,
         # so any amplitude can stand in for the missing parent: index 0 does.
-        parents = np.maximum(parent_maps[level], 0)
-        schedule.append((parent_node, child_node, mode, parents, weights))
+        level_parents = np.maximum(parents[rows], 0)
+        schedule.append((int(parent_node), int(child_node), int(mode), level_parents, weights))
 
     def evolve(scattering):
         amplitudes = {0: jnp.ones(1, dtype=scattering.dtype)}  # the vacuum, root of the trie

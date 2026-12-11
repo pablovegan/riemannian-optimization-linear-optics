@@ -1,4 +1,4 @@
-qoptcraft==2.8.2  # same as the QOptCraft benchmarks: the JAX loss runs on its SLOS_gen schedule
+qoptcraft @ git+https://gitlab.tel.uva.es/juagar/qoptcraft.git@5ad2ed6252f73eb41d59c1d9871668cd3b036a29  # GitLab develop (5ad2ed6), same as the QOptCraft benchmarks: the JAX loss reads its private SLOS_gen schedule
 jax==0.11.2  # same as the Piquasso benchmarks, so both autodiff baselines share one JAX/XLA
 numpy
 scipy
