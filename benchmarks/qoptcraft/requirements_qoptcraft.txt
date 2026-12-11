@@ -1,4 +1,4 @@
-qoptcraft @ git+https://gitlab.tel.uva.es/juagar/qoptcraft.git@5ad2ed6252f73eb41d59c1d9871668cd3b036a29  # GitLab develop (5ad2ed6, 2026-12-11); it still reports version 2.8.1
+qoptcraft @ git+https://gitlab.tel.uva.es/juagar/qoptcraft.git@b35e0060550640d03a408e8b54f8bf904047944d  # GitLab develop (b35e006, 2026-12-11); it still reports version 2.8.1
 numpy
 scipy
 pandas
