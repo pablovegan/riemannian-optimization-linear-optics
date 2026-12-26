@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from time import perf_counter
 
+import equinox as eqx
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -34,20 +36,54 @@ def _fock_state(fock: tuple[int, ...], cutoffs: list[int], modes: range | list[i
     return state
 
 
+@eqx.filter_jit
+def _step_and_grad_norm(optim, cost_fn, by_optimizing, opt_state):
+    """`Optimizer.make_step` for one unitary Variable, also returning the Frobenius norm of the
+    Riemannian gradient at the point it steps from: skew(U^dag conj(dL/dU)), the update
+    direction of `update_unitary`, whose norm is the one QOptCraft's `tol_grad` tests."""
+    loss_value, grads = jax.value_and_grad(cost_fn, argnums=tuple(range(len(by_optimizing))))(*by_optimizing)
+    conj_grads = jax.tree.map(jnp.conj, grads)
+    updates, new_opt_state = optim.update(conj_grads, opt_state, by_optimizing)
+    new_by_optimizing = eqx.apply_updates(by_optimizing, updates)
+    [var], [grad] = by_optimizing, conj_grads
+    grad_norm = jnp.linalg.norm(mm.euclidean_to_unitary(var.value, grad.value))
+    return new_by_optimizing, new_opt_state, loss_value, grad_norm
+
+
 class _TimedOptimizer(Optimizer):
-    """MrMustard's Optimizer, timestamping each step.
+    """MrMustard's Optimizer, timestamping each step and also stopping once the norm of the
+    Riemannian gradient falls below `tol_grad`.
 
     `should_stop` runs once before every step and once after the last one, so its calls
-    line up with the iterates kept by `parameter_history` (initial point first).
+    line up with the iterates kept by `parameter_history` (initial point first). A point whose
+    gradient is below `tol_grad` is not stepped from: `make_step` returns it unchanged, so the
+    loop records it twice, and `stop_message` says why the run ended.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, tol_grad: float = 0.0, **kwargs):
         super().__init__(**kwargs)
+        self.tol_grad = tol_grad
         self.step_times = []
+        self.stop_message = None
+
+    def make_step(self, optim, cost_fn, by_optimizing, opt_state):
+        new_by_optimizing, new_opt_state, loss_value, grad_norm = _step_and_grad_norm(
+            optim, cost_fn, by_optimizing, opt_state
+        )
+        if grad_norm < self.tol_grad:
+            self.stop_message = "Gradient norm tolerance reached."
+            return by_optimizing, opt_state, loss_value
+        return new_by_optimizing, new_opt_state, loss_value
 
     def should_stop(self, max_steps: int) -> bool:
         self.step_times.append(perf_counter())
-        return super().should_stop(max_steps)
+        if self.stop_message is not None:
+            return True
+        if super().should_stop(max_steps):
+            reached_max = max_steps != 0 and len(self.opt_history) > max_steps
+            self.stop_message = "Maximum number of iterations reached." if reached_max else "Loss is stable."
+            return True
+        return False
 
 
 class MrMustardOptimizer:
@@ -127,23 +163,45 @@ class MrMustardOptimizer:
     def minimize(
         self,
         max_iter: int = 10000,
-        unitary_lr: float = 0.1,
+        unitary_lr: float = 0.001,
+        tol_grad: float = 1e-10,
+        stable_threshold: float = 0.0,
+        seed: int | None = None,
     ) -> OptimizerResult:
+        """Riemannian AdaBelief, MrMustard's default optimizer, from a Haar-random starting unitary.
 
-        """Riemannian GD from a random Haar-uniform starting unitary."""
-        var = Variable(value=mm.random_unitary(self.modes), name="unitary", update_fn="update_unitary")
-        opt = _TimedOptimizer(unitary_lr=unitary_lr)
+        Args:
+            max_iter: maximum number of steps.
+            unitary_lr: AdaBelief's learning rate (MrMustard's default).
+            tol_grad: stop once the Frobenius norm of the Riemannian gradient falls below it.
+            stable_threshold: stop once the cost changes by less than this in total over 19
+                steps, MrMustard's own stopping rule (its default is 1e-6); 0 never stops.
+            seed: seed of the starting unitary; None draws it from MrMustard's global generator.
+
+        Returns:
+            OptimizerResult: the final point, the cost before every step, every iterate
+                (initial first) with the time it was reached, and the reason the run stopped.
+        """
+        var = Variable(value=mm.random_unitary(self.modes, seed=seed), name="unitary", update_fn="update_unitary")
+        opt = _TimedOptimizer(tol_grad=tol_grad, unitary_lr=unitary_lr, stable_threshold=stable_threshold)
 
         t0 = perf_counter()
         [var] = opt.minimize(self.cost, by_optimizing=[var], max_steps=max_iter, parameter_history=True)
+        elapsed = perf_counter() - t0
         cost_array = [float(c) for c in opt.opt_history[1:]]
+        point_array = list(opt.parameter_history["unitary"])  # every iterate, initial first
+        step_times = opt.step_times
+        if opt.stop_message == "Gradient norm tolerance reached.":
+            # Drop the record of the step make_step skipped
+            cost_array, point_array, step_times = cost_array[:-1], point_array[:-1], step_times[:-1]
 
         result = OptimizerResult(
             point=np.array(mm.asnumpy(var.value)),
             iterations=len(cost_array),
-            time=perf_counter() - t0,
+            time=elapsed,
             cost_array=cost_array,
-            point_array=list(opt.parameter_history["unitary"]),  # every iterate, initial first
+            point_array=point_array,
+            message=opt.stop_message,
         )
-        result.time_array = np.array(opt.step_times) - t0
+        result.time_array = np.array(step_times) - t0
         return result

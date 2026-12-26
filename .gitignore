@@ -147,3 +147,4 @@ examples/pruebas
 saved_basis/
 results/
 data/
+**/*.pdf

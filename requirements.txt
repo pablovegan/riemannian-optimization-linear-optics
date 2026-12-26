@@ -1,6 +1,6 @@
-qoptcraft @ git+https://gitlab.tel.uva.es/juagar/qoptcraft.git@b35e0060550640d03a408e8b54f8bf904047944d  # GitLab develop (b35e006, 2026-12-11); it still reports version 2.8.1
+qoptcraft==2.9.0
 numpy
 pandas
 matplotlib
 jupyter
-perceval-quandela
+perceval-quandela==1.3.2  # examples/perceval_draw.py patches Perceval's drawing code

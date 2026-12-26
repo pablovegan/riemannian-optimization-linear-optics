@@ -1,9 +1,9 @@
-qoptcraft @ git+https://gitlab.tel.uva.es/juagar/qoptcraft.git@b35e0060550640d03a408e8b54f8bf904047944d  # GitLab develop (b35e006, 2026-12-11); it still reports version 2.8.1
+qoptcraft==2.9.0
 numpy
 pandas
 matplotlib
 scipy==1.17.1
-jax
+jax==0.11.2  # same as the JAX benchmarks
 piquasso==8.1.0
 numba<0.68  # numba 0.68 aborts when reloading Piquasso's cached functions
 jupyter

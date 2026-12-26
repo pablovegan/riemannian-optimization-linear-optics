@@ -123,7 +123,7 @@ class PiquassoOptimizer:
 
         self.loss_and_grad(jnp.array(haar_random_clements_params(self.modes)))
 
-    def minimize(self, max_iter: int = 5000) -> OptimizerResult:
+    def minimize(self, max_iter: int = 5000, gtol: float = 1e-10) -> OptimizerResult:
         """Scipy L-BFGS-B using JAX gradients."""
         params0 = haar_random_clements_params(self.modes)
         cost_array = []
@@ -142,7 +142,7 @@ class PiquassoOptimizer:
         opt = minimize(
             objective, params0, method="BFGS", jac=True,
             callback=callback,
-            options={"maxiter": max_iter, "gtol": 1e-8},
+            options={"maxiter": max_iter, "gtol": gtol},
         )
         elapsed = perf_counter() - t0  # stop before building the unitary, it isn't part of the optimization
 

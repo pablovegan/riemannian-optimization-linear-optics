@@ -18,12 +18,21 @@ TWO_PI = 2 * np.pi
 def perceval_decomposition(
     unitary: NDArray,
     shape: Literal["clements", "reck"] = "clements",
+    labels: Literal["perceval", "qoptcraft"] = "perceval",
     draw: bool = True,
     save_path: str | Path | None = None,
     font_scale: float = 1.0,
     **opts,
 ):
     """Decompose a unitary into beam splitters and phase shifters and draw it with Perceval.
+
+    Args:
+        labels: ``"perceval"`` labels each beam splitter with the arguments of the Perceval
+            component it is, e.g. ``Θ`` and ``Φ_tl`` for ``BS.Ry(theta=Θ, phi_tl=Φ_tl)``,
+            so the drawn values can be typed straight into Perceval (saved files typeset the
+            subscript, the inline drawing prints ``Φ_tl`` as Perceval does). ``"qoptcraft"``
+            (Clements shape only) labels it with qoptcraft's Clements angle and shift,
+            ``theta / 2`` and ``phi_tl``, for a block of reflectivity ``cos(angle)``.
 
     References:
         [1] Clements et al., "An Optimal Design for Universal Multiport Interferometers",
@@ -43,10 +52,16 @@ def perceval_decomposition(
 
     _register_tikz_colors()
 
+    if labels not in ("perceval", "qoptcraft"):
+        raise ValueError(f"labels must be 'perceval' or 'qoptcraft', got '{labels}'.")
+
     if shape == "clements":
         circuit = _clements_circuit(pcvl, unitary)
-        default_skin = _clements_skin()  # labels in qoptcraft's convention
+        display_skin = _clements_skin(labels)
+        file_skin = _clements_skin(labels, mathtext=True)
     elif shape == "reck":
+        if labels == "qoptcraft":
+            raise ValueError("labels='qoptcraft' is only available for shape='clements'.")
         matrix = pcvl.Matrix(np.asarray(unitary, dtype=complex))
         circuit = Circuit.decomposition(
             matrix,
@@ -54,22 +69,30 @@ def perceval_decomposition(
             phase_shifter_fn=PS,
             shape=pcvl.InterferometerShape.TRIANGLE,
         )
-        default_skin = SymbSkin(compact_display=True)  # perceval's own decomposition
+        display_skin = file_skin = SymbSkin(compact_display=True)  # perceval's own decomposition
     else:
         raise ValueError(f"shape must be 'clements' or 'reck', got '{shape}'.")
 
     opts.setdefault("precision", 1e-2)
     opts.setdefault("nsimplify", False)
-    opts.setdefault("skin", default_skin)
+    if "skin" in opts:
+        display_skin = file_skin = opts.pop("skin")
 
     with _scaled_text(font_scale):
         if save_path is not None:
-            # 'none' keeps the labels as <text> in an SVG instead of tracing them into
-            # glyph outlines, so they stay editable in Inkscape or Illustrator.
-            with matplotlib.rc_context({"svg.fonttype": "none"}):
-                pcvl.pdisplay_to_file(circuit, str(save_path), **opts)
+            # Keep the labels as text instead of glyph outlines, so they stay editable in
+            # Inkscape or Illustrator: 'none' writes <text> in an SVG, and 42 embeds TrueType
+            # fonts in a PDF (matplotlib's default Type 3 fonts are refused by some journals).
+            rc = {
+                "svg.fonttype": "none",
+                "pdf.fonttype": 42,
+                "savefig.bbox": "tight",
+                "savefig.pad_inches": 0.02,
+            }
+            with matplotlib.rc_context(rc), _cropped_to_circuit():
+                pcvl.pdisplay_to_file(circuit, str(save_path), skin=file_skin, **opts)
         if draw:
-            _show(pcvl.pdisplay(circuit, **opts))
+            _show(pcvl.pdisplay(circuit, skin=display_skin, **opts))
     return circuit
 
 
@@ -98,6 +121,32 @@ def _scaled_text(factor: float):
             canvas.add_text = add_text
 
 
+@contextmanager
+def _cropped_to_circuit():
+    """Crop the figure perceval saves to the circuit, by patching ``plt.savefig``.
+
+    Perceval draws on a fixed 12 x 10 inch figure with ``axis('equal')``, which pads the
+    view limits to the figure's aspect ratio. Shrinking the axes box to the circuit's own
+    aspect ratio instead lets a tight bounding box drop the empty bands around it.
+    """
+    import matplotlib.pyplot as plt
+
+    savefig = plt.savefig
+
+    def cropped_savefig(*args, **kwargs):
+        for ax in plt.gcf().axes:
+            ax.set_adjustable("box")
+            ax.margins(0.01)
+            ax.autoscale_view()
+        return savefig(*args, **kwargs)
+
+    plt.savefig = cropped_savefig
+    try:
+        yield
+    finally:
+        plt.savefig = savefig
+
+
 def _clements_circuit(pcvl, unitary: NDArray):
     """Fill perceval's rectangular mesh with qoptcraft's Clements angles.
 
@@ -124,23 +173,39 @@ def _clements_circuit(pcvl, unitary: NDArray):
     )
 
 
-def _clements_skin(compact: bool = True):
-    """A skin that labels the mesh in qoptcraft's Clements convention.
+def _clements_skin(
+    labels: Literal["perceval", "qoptcraft"], mathtext: bool = False, compact: bool = True
+):
+    """A skin that prints the angle and phase of every block in the Clements mesh.
 
-    Perceval reads a beam splitter half-angled -- reflectivity ``cos(theta / 2)`` against
-    qoptcraft's ``cos(angle)`` -- so its ``theta`` is twice the angle the decomposition
-    returns, and is halved back here. The top-left phase is qoptcraft's ``shift``, so it
-    drops perceval's positional suffix and prints as plain ``phi``.
+    Perceval's own skin leaves out any parameter within 1e-6 of its default, so a 50:50
+    beam splitter loses its angle or keeps it depending on numerical noise. This skin always
+    prints both. With ``labels="perceval"`` they are the ``BS.Ry`` arguments ``theta`` and
+    ``phi_tl``, which Perceval prints as ``Φ_tl``; ``mathtext`` typesets it as
+    ``$\\Phi_{tl}$`` instead, which only the matplotlib canvas of a saved file renders. With
+    ``labels="qoptcraft"`` they are qoptcraft's Clements angle and shift: Perceval reads a
+    beam splitter half-angled -- reflectivity ``cos(theta / 2)`` against qoptcraft's
+    ``cos(angle)`` -- so ``theta`` is halved, and the top-left phase prints as plain ``phi``.
     """
+    from perceval.components import BS, PS
     from perceval.rendering.circuit import SymbSkin
     from perceval.utils import format_parameters
 
+    # Perceval's bs_shape replaces 'phi' with 'Φ', which leaves the capital-P '\Phi' alone.
+    phase_key = r"$\Phi_{tl}$" if mathtext else "phi_tl"
+
     class ClementsSkin(SymbSkin):
         def _get_display_content(self, circuit) -> str:
-            variables = dict(circuit.get_variables())
-            if "theta" in variables:  # a beam splitter, not the output phase layer
-                variables["theta"] = float(variables["theta"]) / 2
-                variables["phi"] = variables.pop("phi_tl")
+            if isinstance(circuit, BS):
+                theta, phase = float(circuit.param("theta")), float(circuit.param("phi_tl"))
+                if labels == "qoptcraft":
+                    variables = {"theta": theta / 2, "phi": phase}
+                else:
+                    variables = {"theta": theta, phase_key: phase}
+            elif isinstance(circuit, PS):
+                variables = {"phi": float(circuit.param("phi"))}
+            else:
+                return super()._get_display_content(circuit)
             return format_parameters(variables, self.precision, self.nsimplify)
 
     return ClementsSkin(compact_display=compact)
