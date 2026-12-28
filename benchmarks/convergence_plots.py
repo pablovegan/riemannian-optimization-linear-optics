@@ -12,9 +12,9 @@ number and wall-clock time. It can also draw the cost each optimizer minimizes, 
 `costs_from_scores` rebuilds from those scores.
 
 `save_plot_data` condenses those runs into percentile curves on fixed grids (including the cost
-plus 1, from their scores), the median of each metric over the runs with the lowest cost, plus
-the fraction of runs whose latest iterate meets the benchmark table's convergence criterion, small enough to keep next to the paper figures (`benchmarks/plots/`),
-which `load_plot_data` reads back.
+plus 1, from their scores), the median of each metric over the runs with the lowest cost, and
+the fraction of runs whose latest iterate meets the convergence criterion of
+`results_table.benchmarks_table`, in a small file that `load_plot_data` reads back.
 """
 
 import math
@@ -91,15 +91,13 @@ def traced_minimize(optimizer, cost_fun, init_point, max_gap=None):
     optimizers, which count them, the cost evaluations made by then in `eval_array` (the
     initial point's included).
 
-    First-order optimizers run for up to 10^5 iterations, which would take as long to score
-    as to run and hundreds of MB per optimizer to save. `max_gap` keeps fewer: every iterate
-    up to iteration 1 / max_gap, then only those at least (1 + max_gap) times the iteration
-    of the last one kept (about ln(K * max_gap) / max_gap more up to iteration K), and always
-    the last. Their iteration numbers go in `iteration_array`, and `cost_array`, if the
-    optimizer records the cost at every iteration (the Riemannian ones do), keeps the costs
-    at those iterations only. A curve drawn from them lags
-    the full one by at most a fraction max_gap of the iteration (and about as much of the
-    time); 0.01 is finer than the log grids of `plot_data`.
+    `max_gap` keeps only some iterates of long runs: every iterate up to iteration 1 / max_gap,
+    then only those at least (1 + max_gap) times the iteration of the last one kept (about
+    ln(K * max_gap) / max_gap more up to iteration K), and always the last. Their iteration
+    numbers go in `iteration_array`, and `cost_array`, if the optimizer records the cost at
+    every iteration (the Riemannian ones do), keeps the costs at those iterations only. A curve
+    drawn from them lags the full one by at most a fraction max_gap of the iteration (and about
+    as much of the time).
     """
     trace = {"point": [init_point], "time": [0.0], "iteration": [0], "evaluations": [1]}
     latest = None  # the latest iterate, while it is not kept: (point, time, iteration, evaluations)
@@ -163,10 +161,8 @@ def traced_runs(optimizers, cost_fun, n_runs, max_gap=None, workers=1):
         max_gap: see `traced_minimize`.
         workers: processes that run the optimizations, in one thread each (BLAS and numba
             included), so they use `workers` cores; 1 runs them in this process. The runs are
-            deterministic, so they are the same for any number of workers. Their times are
-            not: on an Apple M4 Max a run takes ~8% longer next to one other than alone (the
-            median over optimizers and problems, from 17% shorter to 24% longer), and ~13%
-            longer next to 3 or more, since the all-core clock is lower.
+            deterministic, so they are the same for any number of workers; their times are not,
+            since the workers share the machine.
 
     Returns:
         A dict mapping each name to its runs, in the order of their seeds.
@@ -211,8 +207,7 @@ def costs_from_scores(result, cost_fun):
     Supports qoptcraft's `StanisicCost`, L = -P^alpha * F^beta, which depends on an iterate
     only through its success probability P and conditional fidelity F = 1 - infidelity, so
     runs traced without recording their cost can still be plotted against it. L >= -1, with
-    equality only for a perfect preparation (F = 1) that always succeeds (P = 1); a run that
-    reaches F = 1 at P < 1 levels off at 1 - P^alpha ~ alpha * ln(1/P) above that bound.
+    equality only for a perfect preparation (F = 1) that always succeeds (P = 1).
     """
     # Imported here: paper_plots.py imports this module with only NumPy and matplotlib installed
     from qoptcraft.optimization import StanisicCost
@@ -242,8 +237,7 @@ def _latest_values(xs, ys, grid):
     """Each run's latest value at every grid point, one row per run.
 
     A run that has stopped keeps its final value, and before its first iterate it has its
-    initial value (MrMustard timestamps its initial point after its clock starts), so every
-    run counts at every point.
+    initial value, so every run counts at every point.
     """
     return np.array([y[np.maximum(np.searchsorted(x, grid, side="right") - 1, 0)] for x, y in zip(xs, ys)])
 
@@ -421,8 +415,8 @@ def plot_convergence(all_results, infid_thresh=1e-7, title=None, prob_thresh=Non
             `infid_array` and `time_array` (see `add_infidelities`).
         infid_thresh: convergence threshold of the benchmark table, drawn as a dashed line.
         title: optional figure title.
-        prob_thresh: minimum herald probability for convergence. If omitted, the plot keeps
-            its historical infidelity-only layout.
+        prob_thresh: minimum herald probability for convergence. If omitted, only the
+            infidelity is plotted.
 
     Returns:
         The matplotlib figure.
@@ -453,11 +447,10 @@ def plot_data(
     so L + 1 is its distance to that absolute lower bound, which only a perfect preparation that
     always succeeds reaches.
 
-    The percentiles of each metric come from different runs: the 90th percentile of the success
-    probability early on is a run that succeeds often but prepares the wrong state. So for the
-    best runs, at each grid point the `best_fraction` of runs with the lowest cost (what every
-    optimizer minimizes) are picked, and the median over them of the cost, infidelity and
-    success probability is stored, all three of the same runs.
+    The percentiles of each metric come from different runs. For the best runs, at each grid
+    point the `best_fraction` of runs with the lowest cost (what every optimizer minimizes) are
+    picked, and the median over them of the cost, infidelity and success probability is stored,
+    all three of the same runs.
 
     Every optimizer is sampled on the same two grids: t = 0 followed by `n_points` times
     log-spaced from `TIME_START` to the end of the slowest run, and iteration 0 followed by

@@ -107,7 +107,7 @@ class PiquassoOptimizer:
         def _loss(params):
             U = get_interferometer_from_weights(params, self.modes, self.connector, dtype=jnp.complex128)
 
-            # Piquasso's execute_instructions is the fastest way to bypass Program() tracing in JAX
+            # execute_instructions bypasses Program() tracing in JAX
             post_state = self.sim_jax.execute_instructions(
                 self.init_instr + [pq.Interferometer(U), self.post_select_instr]
             ).state.state_vector
@@ -124,7 +124,7 @@ class PiquassoOptimizer:
         self.loss_and_grad(jnp.array(haar_random_clements_params(self.modes)))
 
     def minimize(self, max_iter: int = 5000, gtol: float = 1e-10) -> OptimizerResult:
-        """Scipy L-BFGS-B using JAX gradients."""
+        """scipy's BFGS over Piquasso's Clements parameters with JAX gradients, from a Haar-random start."""
         params0 = haar_random_clements_params(self.modes)
         cost_array = []
         point_array, time_array = [params0], [0.0]  # every iterate, and when it was reached

@@ -1,14 +1,13 @@
-"""Automatic-differentiation baseline running on QOptCraft's own SLOS_gen.
+"""QOptCraft's `StanisicCost` in JAX, differentiated by automatic differentiation.
 
-`JaxStanisicCost` computes QOptCraft's `StanisicCost` in JAX on the same SLOS_gen schedule that
-QOptCraft uses, and differentiates it by reverse-mode AD instead of QOptCraft's adjoint pass.
-With the simulator fixed, the two ingredients of the Riemannian optimizer can be told apart:
+`JaxStanisicCost` computes `StanisicCost` in JAX on the same SLOS_gen schedule that QOptCraft
+uses, and differentiates it by reverse-mode AD instead of QOptCraft's adjoint pass:
 
-- gradient: `JaxStanisicCost` is a qoptcraft `Cost`, so qoptcraft's Riemannian optimizers run on
-  it unchanged, with the AD gradient in place of the adjoint one;
-- geometry: `JaxEuclideanOptimizer` runs scipy's BFGS over circuit parameters (Clements mesh, or
-  algebra coordinates through the exponential or the Cayley map) with the AD gradient, starting
-  from the Haar-random parameters of `HAAR_PARAMS`.
+- `JaxStanisicCost` is a qoptcraft `Cost`, so qoptcraft's Riemannian optimizers run on it
+  unchanged, with the AD gradient in place of the adjoint one;
+- `JaxEuclideanOptimizer` runs scipy's BFGS over circuit parameters (Clements mesh, or algebra
+  coordinates through the exponential or the Cayley map) with the AD gradient, starting from the
+  Haar-random parameters of `HAAR_PARAMS`.
 """
 
 from time import perf_counter
