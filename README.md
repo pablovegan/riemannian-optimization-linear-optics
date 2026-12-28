@@ -1,6 +1,6 @@
 # Riemannian optimization for linear optical problems
 
-Code for the paper [Riemannian optimization for linear optical problems](https://arxiv.org/abs/2609.07890). The optimizer itself is implemented in the library QOptCraft ([PyPI](https://pypi.org/project/qoptcraft/), [GitLab](https://gitlab.tel.uva.es/juagar/qoptcraft)); every environment here uses QOptCraft 2.9.0.
+Code for the paper [Riemannian optimization for linear optical problems](https://arxiv.org/abs/2609.07890). The optimizer itself is implemented in the library QOptCraft ([PyPI](https://pypi.org/project/qoptcraft/), [GitLab](https://gitlab.tel.uva.es/juagar/qoptcraft)); every environment here uses QOptCraft 2.9.1.
 
 The repository has three parts:
 

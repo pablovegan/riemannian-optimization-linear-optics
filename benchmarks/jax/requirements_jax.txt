@@ -1,4 +1,4 @@
-qoptcraft==2.9.0  # same as the QOptCraft benchmarks: the JAX loss reads its private SLOS_gen schedule
+qoptcraft==2.9.1  # same as the QOptCraft benchmarks: the JAX loss reads its private SLOS_gen schedule
 jax==0.11.2  # same as the Piquasso benchmarks, so both autodiff baselines share one JAX/XLA
 numpy
 scipy

@@ -98,7 +98,7 @@ python-dateutil==4.0.0
 python-json-logger==4.2.0
 PyYAML==6.0.4
 pyzmq==27.3.0
-qoptcraft==2.9.0
+qoptcraft==2.9.1
 referencing==0.37.0
 requests==2.34.2
 rfc3339-validator==0.1.4
